@@ -1,0 +1,8 @@
+# Netlify 配置文件
+# 作用：告诉 Netlify 函数代码放在 api 文件夹里（默认是 netlify/functions）
+
+[build]
+  publish = "."        # 静态网站（你的 index.html）直接用仓库根目录
+
+[functions]
+  directory = "api"    # 函数目录 = api 文件夹
