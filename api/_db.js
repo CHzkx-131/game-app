@@ -2,14 +2,14 @@
 import pg from 'pg';
 import crypto from 'crypto';
 
-// 跨域头（上线后可把 * 改成你自己的网址）
+// 跨域头
 export const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'Content-Type',
   'Access-Control-Allow-Methods': 'POST, OPTIONS'
 };
 
-// 开发者/管理密钥：游戏里输入"开发者密钥"时要和这里一致，可自行修改
+// 开发者密钥（游戏里输入"开发者密钥"时要和这里一致）
 export const ADMIN_KEY = process.env.ADMIN_KEY || 'ZKX-DEV-2024';
 
 // 统一 JSON 响应
@@ -20,24 +20,29 @@ export function json(obj, status = 200) {
   });
 }
 
-// 数据库连接池（全局只建一次）
+// 全局唯一的连接池
 let pool;
 export function getPool() {
   if (!pool) {
+    // ① 去掉连接串末尾的 sslmode=require
+    //    新版 pg 把它当成"必须完整验证证书"，而 Aiven 是自签名证书，必死
+    const u = new URL(process.env.DATABASE_URL);
+    u.searchParams.delete('sslmode');
+
     pool = new pg.Pool({
-      connectionString: process.env.DATABASE_URL,
-      ssl: { rejectUnauthorized: false }   // 👈 关键修复：Aiven 自签名证书必须加这行
+      connectionString: u.toString(),
+      ssl: { rejectUnauthorized: false }   // ② 关闭证书核验，数据依然全程加密
     });
   }
   return pool;
 }
 
-// 密码哈希：昵称作盐，SHA-256
+// 密码哈希：账号作盐，SHA-256
 export function hashPw(id, pw) {
   return crypto.createHash('sha256').update(id + ':' + pw).digest('hex');
 }
 
-// 首次运行自动建表（表结构与你的 register/save 完全对应）
+// 首次运行自动建表
 export async function ensureTables(p) {
   await p.query(`
     CREATE TABLE IF NOT EXISTS players (
@@ -57,7 +62,7 @@ export async function ensureTables(p) {
   `);
 }
 
-// 校验账号密码：正确返回 null，错误返回中文提示
+// 校验账号密码：正确返回 null，否则返回中文提示
 export async function checkUser(p, id, pw) {
   const { rows } = await p.query(
     'SELECT pass_hash FROM players WHERE player_id = $1', [id]
